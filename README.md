@@ -22,8 +22,10 @@ On the server:
   Fedora, Fedora CoreOS, Ubuntu 24.04 and Arch qualify; Debian 12 ships 4.3.
 - Subordinate UID/GID ranges for your user in `/etc/subuid` and
   `/etc/subgid`, as rootless Podman needs (most distros add them with the user).
-- `sudo`, once, for `loginctl enable-linger` (so the containers start at
-  boot, not at your first login).
+- Linger for the user (`loginctl enable-linger`), so the containers start at
+  boot, not at its first login. `devbox deploy` turns it on if the user may
+  `sudo`; otherwise an admin does it once (see "A user of its own").
+- Preferably a user of its own, without `sudo` (see "A user of its own").
 - GNU tar, and outbound HTTPS to Fedora's registry, GitHub, claude.ai,
   bun.sh and npm while images build.
 
@@ -47,6 +49,24 @@ devbox ls            # list sessions
 First time in each container: log in (`claude` / `omp`) and `gh auth login` if
 you want GitHub access.
 
+## A user of its own
+
+The containers are rootless, so whatever runs in them (an agent that reads
+untrusted repositories, issues and web pages) is held by Podman's isolation.
+If something gets out of it, it is the user the containers run as. Make that a
+user of its own, not your admin account, so getting out doesn't mean root:
+
+```bash
+# on the server, once, as an admin
+sudo useradd --create-home devbox      # no wheel/sudo group
+sudo loginctl enable-linger devbox
+sudo install -d -m 700 -o devbox -g devbox ~devbox/.ssh
+sudo install -m 600 -o devbox -g devbox ~/.ssh/authorized_keys ~devbox/.ssh/   # your key
+```
+
+Then point `devbox` at it (`DEVBOX_HOST=devbox@my-server`, see "Local
+overrides") and `devbox deploy`. It warns when the user can `sudo`.
+
 ## Sessions and scrolling
 
 Sessions run under [shpool](https://github.com/shell-pool/shpool), not tmux.
@@ -69,7 +89,7 @@ directory that mirrors your home on the server the same way `home/` does.
 your host, in `~/.config/devbox/config`:
 
 ```bash
-DEVBOX_HOST=my-server
+DEVBOX_HOST=devbox@my-server
 DEVBOX_OVERLAY=~/my-infra/devbox
 ```
 
