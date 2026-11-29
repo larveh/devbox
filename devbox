@@ -71,14 +71,29 @@ IFS=. read -r major minor _ <<< "$v"
     || { echo "podman $v is too old, Quadlet needs 4.4 or newer" >&2; exit 1; }
 systemctl --user show-environment >/dev/null 2>&1 \
     || { echo "no systemd user manager for $(id -un)" >&2; exit 1; }
+# The containers' user is root's equal if it can sudo: a container that escapes
+# Podman's isolation lands as this user. Recommended: a user of its own (README).
+if id -nG | grep -qwE 'wheel|sudo|admin'; then
+    echo "warning: $(id -un) is in an admin group ($(id -nG)); a container that escapes gets root through it. Better: a user of its own, see README \"A user of its own\"." >&2
+fi
 CHECK
         echo ">> copying files to $host"
         {
             tar -C "$repo/home" -cf - devbox .config
             [[ -z $overlay ]] || tar -C "$overlay" -cf - .
         } | ssh "$host" 'tar -C ~ --no-overwrite-dir -xif - && mkdir -p ~/work'
-        echo ">> enabling linger (containers start at boot, not at login)"
-        ssh -t "$host" 'sudo loginctl enable-linger "$USER"'
+        # Linger: the containers start at boot, not at your first login. Turning
+        # it on takes root, which a user of its own doesn't have: then the host's
+        # admin does it once.
+        if [[ $(ssh "$host" 'loginctl show-user "$USER" -p Linger --value 2>/dev/null') == yes ]]; then
+            echo ">> linger is on (containers start at boot)"
+        elif ssh "$host" 'sudo -n loginctl enable-linger "$USER"' 2>/dev/null; then
+            echo ">> enabled linger (containers start at boot, not at login)"
+        else
+            echo ">> linger is off and $host's user can't turn it on: the containers start at"
+            echo "   its next login, not at boot. Once, as an admin on $host:"
+            echo "   sudo loginctl enable-linger $(ssh "$host" id -un)"
+        fi
         echo ">> building images (first run takes a few minutes, later only changes rebuild)"
         ssh "$host" 'systemctl --user daemon-reload \
             && systemctl --user enable --now devbox-refresh.timer \
