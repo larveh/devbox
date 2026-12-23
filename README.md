@@ -14,6 +14,11 @@ themselves are baked into the images, which `devbox-refresh.timer` rebuilds
 once a week. Running containers switch to the new image on the next restart
 or reboot, so open sessions are never killed underneath you.
 
+The `omp` image also has [Ghidra](https://github.com/NationalSecurityAgency/ghidra)
+(with JDK 25) and [REA](https://github.com/morluto/rea), a reverse-engineering
+MCP server. Register it with oh-my-pi once per home volume, inside the
+container: `rea setup --client omp --yes`. They bring the image to about 2.8 GB.
+
 ## Requirements
 
 On the server:
